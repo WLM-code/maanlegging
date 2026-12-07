@@ -1085,7 +1085,7 @@ function quizView(){
     }else{
       const q=qs[k],fb=S.quizFeed&&S.quizFeed.q===k?S.quizFeed:null;
       main='<section class="panel stack"><span class="label">Vraag '+(k+1)+' van 3</span>'
-        +(q.card?'<div class="qimg">'+artHtml(q.card,false,false)+'</div>':'')
+        +(q.card?'<div class="qimg"><button type="button" class="artbtn" style="width:100%" '+(q.card.safety?'':'data-act="quiz-rws" ')+'aria-label="Wissel tussen jouw deck en het klassieke Rider-Waite beeld">'+artHtml(q.card,false,!q.card.safety&&S.qrws===day+'-'+k)+'</button>'+(q.card.safety?'':'<span class="muted tiny" style="display:block;text-align:center;margin-top:4px">'+(S.qrws===day+'-'+k?'Klassiek Rider-Waite. Tik om terug te gaan.':'Tik op de kaart voor het klassieke Rider-Waite beeld.')+'</span>')+'</div>':'')
         +'<h2 class="qtext">'+esc(q.text)+'</h2><div class="qopts">'
         +q.opts.map((o,i)=>{let cls='qopt';if(fb){if(i===q.ok)cls+=' good';else if(i===fb.pick)cls+=' bad'}return '<button type="button" class="'+cls+'" data-act="quiz-pick" data-i="'+i+'"'+(fb?' disabled':'')+'>'+esc(o)+'</button>'}).join('')+'</div>'
         +(fb?'<p class="qwhy"><b>'+(fb.pick===q.ok?'Goed! +'+QPTS+' punten. ':'Helaas. ')+'</b>'+esc(q.why)+'</p><div class="row"><button type="button" class="btn" data-act="quiz-next">'+(k===2?'Bekijk je score':'Volgende vraag')+'</button></div>':'')
@@ -1491,6 +1491,7 @@ function act(a,t){
     case 'save-spread':saveSpread();return;
     case 'card':S.sheet={type:'card',card:d.card,rev:d.rev==='1',pos:Number(d.pos),fromSpread:Number(d.pos)>=0};break;
     case 'sheet-close':S.sheet=null;break;
+    case 'quiz-rws':{const dk=dayKey(new Date()),d0=S.quizDocs.find(x=>x.id===quizId(dk,S.uid)),kk=d0?(d0.answers||[]).length:0,key=dk+'-'+(S.quizFeed&&S.quizFeed.q===kk-1?kk-1:kk);S.qrws=S.qrws===key?null:key;break}
     case 'toggle-rws':if(S.sheet)S.sheet.rws=!S.sheet.rws;break;
     case 'auth-submit':doAuth();return;
     case 'auth-forgot':S.authMode='forgot';S.authMsg='';break;
