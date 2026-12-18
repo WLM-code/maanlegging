@@ -442,7 +442,7 @@ function errMsg(e){const c=e&&e.code;if(c==='invalid_argument')return 'Opslaan l
 
 /* ---------- toestand ---------- */
 const S={db:null,user:null,uid:null,myName:'',canWrite:null,noDb:false,sb:null,sbCfg:!!(window.SB_CONFIG&&window.SB_CONFIG.url&&window.SB_CONFIG.key),authMode:'in',authMsg:'',authBusy:false,
-  ready:{members:false,spreads:false,notes:false},quizDocs:[],reacts:[],quizFeed:null,nuDocs:[],nuFilter:'all',nu:{mode:'digital',rev:false,hidden:null,card:null},nuShow:5,checkins:[],ci:{val:0,fit:-1},ciEdit:null,push:{on:false,busy:false,err:'',prefs:{moon:true,reading:true,quiz:true,checkin:true}},
+  ready:{members:false,spreads:false,notes:false},quizDocs:[],reacts:[],gifts:[],quizFeed:null,nuDocs:[],nuFilter:'all',nu:{mode:'digital',rev:false,hidden:null,card:null},nuShow:5,checkins:[],ci:{val:0,fit:-1},ciEdit:null,push:{on:false,busy:false,err:'',prefs:{moon:true,reading:true,quiz:true,checkin:true}},
   members:[],months:{},spreads:{},notes:[],deckimg:{},
   tab:'maand',month:monthKey(new Date()),filter:'alle',q:'',
   draft:freshDraft(),redo:{},drafts:{},files:{},busy:{},sheet:null,confirm:null,toast:'',reversals:false};
@@ -1070,10 +1070,38 @@ function makeQuestion(type,rnd){
   const w=other(x=>x.arc===c.arc);
   return mkQ(rnd,'Welke kaart past bij deze betekenis? “'+firstSent(c.up)+'”',c.nl,w.map(x=>x.nl),{why:c.nl+': '+c.kw.slice(0,3).join(', ').toLowerCase()+'.'});
 }
-function dailyQuestions(day){
+function dailyQuestions(day,n){
   const rnd=mulberry(hash('quiz-'+day));
-  const types=shuf(['A','B','C','D','E','F','H'],rnd).slice(0,3);
+  const types=shuf(['A','B','C','D','E','F','H'],rnd).slice(0,n||3);
   return types.map(t=>makeQuestion(t,rnd));
+}
+/* cadeau: een extra quizvraag voor iemand op een bepaalde dag */
+const giftOf=(day,uid)=>S.gifts.find(g=>g.id===day+'__'+uid);
+const qCount=(day,uid)=>3+(giftOf(day,uid)?1:0);
+async function giveGift(){
+  const to=S.drafts['gift-to']||'',date=S.drafts['gift-date']||dayKey(new Date()),msg=(S.drafts['gift-msg']||'').trim();
+  if(!to||to===S.uid){toast('Kies voor wie het cadeau is.');return}
+  if(date<dayKey(new Date())){toast('Kies vandaag of een dag in de toekomst.');return}
+  const ex=giftOf(date,to);if(ex&&ex.from!==S.uid){toast(nameOf(to)+' krijgt op die dag al een cadeau van '+nameOf(ex.from)+'. Kies een andere dag.');return}
+  try{
+    await S.db.doc('gifts/'+date+'__'+to).set({uid:to,date,from:S.uid,msg:msg.slice(0,140),at:Date.now()});
+    S.drafts['gift-msg']='';toast('Cadeau staat klaar voor '+nameOf(to));
+  }catch(e){toast(errMsg(e))}
+}
+async function delGift(id){try{await S.db.doc('gifts/'+id).delete()}catch(e){toast(errMsg(e))}}
+function giftPanel(){
+  const others=S.members.filter(m=>m.id!==S.uid),today=dayKey(new Date());
+  if(!others.length)return '';
+  const to=S.drafts['gift-to']||'',date=S.drafts['gift-date']||today;
+  const pend=S.gifts.filter(g=>g.date>=today).sort((a,b)=>a.date<b.date?-1:1);
+  return '<section class="panel stack"><span class="label">Cadeau: extra quizvraag 🎁</span>'
+   +'<p class="muted small">Geef iemand een extra vraag voor een bepaalde dag, bijvoorbeeld voor een verjaardag. De vraag levert ook extra punten op.</p>'
+   +'<div class="stack" style="gap:4px"><label class="label" for="gift-to">Voor wie</label><select id="gift-to" data-chg="gift" data-f="to"><option value="">Kies iemand</option>'+others.map(m=>'<option value="'+esc(m.id)+'"'+(to===m.id?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>'
+   +'<div class="stack" style="gap:4px"><label class="label" for="gift-date">Op welke dag</label><input type="date" id="gift-date" min="'+today+'" value="'+esc(date)+'" data-chg="gift" data-f="date"></div>'
+   +'<div class="stack" style="gap:4px"><label class="label" for="gift-msg">Boodschap (optioneel)</label><input type="text" id="gift-msg" maxlength="140" placeholder="Bijvoorbeeld: gefeliciteerd!" value="'+esc(S.drafts['gift-msg']||'')+'"></div>'
+   +'<div class="row"><button type="button" class="btn primary" data-act="gift-give">Geef cadeau</button></div>'
+   +(pend.length?'<div class="stack" style="gap:4px"><span class="label">Onderweg</span><ul class="hw">'+pend.map(g=>'<li><span>'+esc(dayLbl(g.date))+': '+esc(nameOf(g.from))+' → <b>'+esc(nameOf(g.uid))+'</b></span>'+(g.from===S.uid?'<button type="button" class="btn sm ghost" data-act="gift-del" data-id="'+esc(g.id)+'">Intrekken</button>':'')+'</li>').join('')+'</ul></div>':'')
+   +'</section>';
 }
 const quizId=(day,uid)=>day+'__'+uid;
 /* score per maan: van nieuwe maan tot nieuwe maan */
@@ -1145,8 +1173,8 @@ function confetti(){
   }catch(e){}
 }
 async function quizAnswer(pick){
-  const day=dayKey(new Date()),qs=dailyQuestions(day),doc=S.quizDocs.find(d=>d.id===quizId(day,S.uid));
-  if(!doc)return;const k=(doc.answers||[]).length;if(k>=3||S.quizFeed)return;
+  const day=dayKey(new Date()),nq=qCount(day,S.uid),qs=dailyQuestions(day,nq),doc=S.quizDocs.find(d=>d.id===quizId(day,S.uid));
+  if(!doc)return;const k=(doc.answers||[]).length;if(k>=nq||S.quizFeed)return;
   const good=qs[k].ok===pick,answers=(doc.answers||[]).concat([pick]),score=(doc.score||0)+(good?QPTS:0);
   S.quizFeed={q:k,pick};render();if(good)confetti();
   try{await S.db.doc('quiz/'+doc.id).update({answers,score,at:Date.now()})}catch(e){S.quizFeed=null;toast(errMsg(e));render()}
@@ -1166,26 +1194,27 @@ function scoreboard(){
 function quizView(){
   const gate=needDb();if(gate)return gate;
   if(!me())return '<div class="panel"><h2>Daily quiz</h2><p>Meld je eerst aan op het tabblad Maanlegging, dan kun je meedoen en komt je score op het scorebord.</p></div>';
-  const day=dayKey(new Date()),qs=dailyQuestions(day),doc=S.quizDocs.find(d=>d.id===quizId(day,S.uid));
+  const day=dayKey(new Date()),nq=qCount(day,S.uid),qs=dailyQuestions(day,nq),doc=S.quizDocs.find(d=>d.id===quizId(day,S.uid)),gf=giftOf(day,S.uid);
   let main;
   if(!doc){
-    main='<section class="panel stack"><h2>Daily quiz</h2><p>Drie vragen van de dag over de kaarten, de beeldtaal en de betekenissen.</p><div class="row"><button type="button" class="btn" data-act="quiz-start">Start de quiz</button></div></section>';
+    main='<section class="panel stack"><h2>Daily quiz</h2><p>'+(nq===4?'Vier vragen':'Drie vragen')+' van de dag over de kaarten, de beeldtaal en de betekenissen.</p><div class="row"><button type="button" class="btn" data-act="quiz-start">Start de quiz</button></div></section>';
   }else{
     const done=(doc.answers||[]).length;
     const k=S.quizFeed&&S.quizFeed.q===done-1?done-1:done;
-    if(k>=3){
-      main='<section class="panel stack"><h2>Klaar voor vandaag</h2><p>Je scoorde <b>'+(doc.score||0)+'</b> van de '+(3*QPTS)+' punten. Kom morgen terug voor drie nieuwe vragen.</p></section>';
+    if(k>=nq){
+      main='<section class="panel stack"><h2>Klaar voor vandaag</h2><p>Je scoorde <b>'+(doc.score||0)+'</b> van de '+(nq*QPTS)+' punten. Kom morgen terug voor drie nieuwe vragen.</p></section>';
     }else{
       const q=qs[k],fb=S.quizFeed&&S.quizFeed.q===k?S.quizFeed:null;
-      main='<section class="panel stack"><span class="label">Vraag '+(k+1)+' van 3</span>'
+      main='<section class="panel stack"><span class="label">Vraag '+(k+1)+' van '+nq+'</span>'
         +(q.card?'<div class="qimg"><button type="button" class="artbtn" style="width:100%" '+(q.card.safety?'':'data-act="quiz-rws" ')+'aria-label="Wissel tussen jouw deck en het klassieke Rider-Waite beeld">'+artHtml(q.card,false,!q.card.safety&&S.qrws===day+'-'+k)+'</button>'+(q.card.safety?'':'<span class="muted tiny" style="display:block;text-align:center;margin-top:4px">'+(S.qrws===day+'-'+k?'Klassiek Rider-Waite. Tik om terug te gaan.':'Tik op de kaart voor het klassieke Rider-Waite beeld.')+'</span>')+'</div>':'')
         +'<h2 class="qtext">'+esc(q.text)+'</h2><div class="qopts">'
         +q.opts.map((o,i)=>{let cls='qopt';if(fb){if(i===q.ok)cls+=' good';else if(i===fb.pick)cls+=' bad'}return '<button type="button" class="'+cls+'" data-act="quiz-pick" data-i="'+i+'"'+(fb?' disabled':'')+'>'+esc(o)+'</button>'}).join('')+'</div>'
-        +(fb?'<p class="qwhy"><b>'+(fb.pick===q.ok?'Goed! +'+QPTS+' punten. ':'Helaas. ')+'</b>'+esc(q.why)+'</p><div class="row"><button type="button" class="btn" data-act="quiz-next">'+(k===2?'Bekijk je score':'Volgende vraag')+'</button></div>':'')
+        +(fb?'<p class="qwhy"><b>'+(fb.pick===q.ok?'Goed! +'+QPTS+' punten. ':'Helaas. ')+'</b>'+esc(q.why)+'</p><div class="row"><button type="button" class="btn" data-act="quiz-next">'+(k===nq-1?'Bekijk je score':'Volgende vraag')+'</button></div>':'')
         +'</section>';
     }
   }
-  return '<div class="stack">'+main+scoreboard()+'</div>';
+  const giftBox=gf?'<section class="panel" style="background:var(--paper);border:1.5px dashed var(--sage-deep)"><span class="label">🎁 Cadeau van '+esc(nameOf(gf.from))+'</span><p>Vandaag heb je een extra vraag gekregen.'+(gf.msg?' <i>“'+esc(gf.msg)+'”</i>':'')+'</p></section>':'';
+  return '<div class="stack">'+giftBox+main+scoreboard()+'</div>';
 }
 
 /* ---------- nieuwe-maanherinnering (agenda-bestand) ---------- */
@@ -1483,6 +1512,7 @@ function groepView(){
    +ms.map((m,i)=>'<li><span>'+(i+1)+'. '+esc(m.name)+(m.id===S.uid?' <span class="chip">jij</span>':'')+'</span></li>').join('')+'</ul>'
    +(ms.length<4?'<p class="muted small">Nog '+(4-ms.length)+' plek'+(4-ms.length===1?'':'ken')+' vrij. Elke deelnemer meldt zich één keer aan op het tabblad Maanlegging.</p>':'')+'</section>';
   h+=moonPanel();
+  h+=giftPanel();
   h+=pushPanel();
   if(me())h+='<section class="panel"><label class="label" for="rename">Naam aanpassen</label><input type="text" id="rename" maxlength="30" value="'+esc(S.drafts['rename']!=null?S.drafts['rename']:me().name)+'"><div class="row"><button type="button" class="btn sm" data-act="rename">Bewaar naam</button></div></section>';
   if(S.sb)h+='<section class="panel"><div class="row between"><span class="small muted">Ingelogd</span><div class="row"><button type="button" class="btn sm" data-act="chgpw">Wachtwoord wijzigen</button><button type="button" class="btn sm" data-act="signout">Uitloggen</button></div></div></section>';
@@ -1573,6 +1603,8 @@ function act(a,t){
     case 'month':{const l=monthsList(),i=l.indexOf(S.month)+Number(d.d);if(i>=0&&i<l.length){S.month=l[i];S.draft=freshDraft()}break}
     case 'join':joinGroup();return;
     case 'rename':renameMe();return;
+    case 'gift-give':giveGift();return;
+    case 'gift-del':delGift(d.id);return;
     case 'mode':S.draft.mode=d.mode;break;
     case 'draw':{
       const pool=ALL.slice(),dr=drawDistinct(4,pool);
@@ -1635,7 +1667,8 @@ document.addEventListener('change',e=>{
     return;
   }
   const c=el.dataset&&el.dataset.chg;if(!c)return;
-  if(c==='pushpref'){pushPref(el.dataset.k)}
+  if(c==='gift'){S.drafts['gift-'+el.dataset.f]=el.value}
+  else if(c==='pushpref'){pushPref(el.dataset.k)}
   else if(c==='rev'){S.draft.rev=el.checked;render()}
   else if(c==='nurev'){S.nu.rev=el.checked;render()}
   else if(c==='pickrev'){S.sheet.rev=el.checked;render()}
@@ -1717,6 +1750,7 @@ async function boot(){
   db.collection('spreads').onSnapshot(sn=>{S.spreads={};sn.docs.forEach(d=>S.spreads[d.id]=d.data());S.ready.spreads=true;render()},fail);
   db.collection('nukaarten').onSnapshot(sn=>{S.nuDocs=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   db.collection('quiz').onSnapshot(sn=>{S.quizDocs=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
+  db.collection('gifts').onSnapshot(sn=>{S.gifts=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},()=>{});
   db.collection('reacts').onSnapshot(sn=>{S.reacts=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},()=>{});
   db.collection('checkins').onSnapshot(sn=>{S.checkins=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   pushInit();
