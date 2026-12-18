@@ -136,6 +136,8 @@ details.fold .fbody ol,details.fold .fbody ul{margin:0;padding-left:20px;display
 details.fold .fbody ul.hw{padding-left:0}
 .reacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
 .reacts button,.reacts .rc{display:inline-flex;align-items:center;gap:5px;border-radius:99px;border:1.5px solid var(--line);background:var(--paper);padding:5px 12px;font-size:15px;min-height:36px;color:var(--ink);font-family:inherit}
+.reacts button[aria-pressed=false] .e{filter:grayscale(1);opacity:.55}
+.reacts button[aria-pressed=true] .e{filter:none;opacity:1}
 .reacts button[aria-pressed=true]{background:var(--sage-soft);border-color:var(--sage-deep);font-weight:700}
 .reacts .n{font-size:13px;font-weight:700}
 .sec{border-top:1.5px solid var(--line);padding-top:14px}
@@ -815,7 +817,7 @@ function howtoFold(){
    +'<ol><li><b>Leg je maand.</b> Vul eventueel een intentie in en trek vier kaarten. Een intentie is een voornemen, geen levensvraag, en is zichtbaar voor de groep.</li>'
    +'<li><b>Lees de legging van een ander.</b> Iedereen krijgt elke maand de legging van een ander teamlid toegewezen. Neem je lezing op als audionoot (tot 5 minuten) en deel wat je ziet. Tekst erbij mag.</li>'
    +'<li><b>Wordt jouw legging gelezen?</b> Dan verschijnt de lezing onder je legging. Pas daarna staat er dat hij gelezen is.</li>'
-   +'<li><b>Reageer.</b> Voeg een eigen interpretatie toe en geef anderen korte aanvullingen.</li>'
+   +'<li><b>Reageer.</b> Voeg een eigen interpretatie toe. Reageer op een lezing met een hartje, vlam of namaste.</li>'
    +'<li><b>Kijk terug.</b> Aan het eind van de maan deel je hoe je terugkijkt op je maanlegging.</li></ol>'
    +'<p>Snapt een kaart er niet op de eerste plek? Trek of kies een verduidelijkingskaart, bij voorkeur uit een ander deck. Of slaap er een nachtje over.</p>'
    +'</div></details>';
@@ -920,9 +922,12 @@ function spreadCard(sp){
     }
   }
   const pt=notesOf(sid,'point');
-  h+='<div class="stack sec"><span class="label">Aanvullingen</span>'+(pt.length?pt.map(noteHtml).join(''):'<p class="muted small">Nog geen aanvullingen.</p>');
-  if(!mineSp)h+=noteForm('point',sid,'Kort en puntig: wat valt je op?','Plaats aanvulling');
-  h+='</div></section>';
+  if(pt.length||mineSp){
+    h+='<div class="stack sec"><span class="label">'+(mineSp?'Jouw reactie':'Aanvullingen')+'</span>'+(pt.length?pt.map(noteHtml).join(''):'<p class="muted small">Nog geen reactie.</p>');
+    if(mineSp)h+=noteForm('point',sid,'Wat doet de lezing met je? Alleen tekst.','Plaats reactie');
+    h+='</div>';
+  }
+  h+='</section>';
   return h;
 }
 
@@ -934,7 +939,7 @@ function reactsHtml(n){
     if(own&&!c)return '';
     const who=list.map(r=>nameOf(r.uid)).join(', ');
     return own?'<span class="rc" title="'+esc(who)+'">'+k[1]+' <span class="n">'+c+'</span></span>'
-      :'<button type="button" data-act="react" data-id="'+esc(n.id)+'" data-k="'+k[0]+'" aria-pressed="'+(!!mineR&&mineR.kind===k[0])+'" aria-label="'+k[2]+(c?' ('+esc(who)+')':'')+'" title="'+esc(who)+'">'+k[1]+(c?' <span class="n">'+c+'</span>':'')+'</button>';
+      :'<button type="button" data-act="react" data-id="'+esc(n.id)+'" data-k="'+k[0]+'" aria-pressed="'+(!!mineR&&mineR.kind===k[0])+'" aria-label="'+k[2]+(c?' ('+esc(who)+')':'')+'" title="'+esc(who)+'"><span class="e">'+k[1]+'</span>'+(c?' <span class="n">'+c+'</span>':'')+'</button>';
   }).join('');
   return btns?'<div class="reacts">'+btns+'</div>':'';
 }
@@ -1416,9 +1421,12 @@ function nuCard(doc){
   if(!mine)h+=noteForm('reading',sid,'Vertel wat je ziet in deze kaart voor '+owner+'. Neem tot 5 minuten op met de knop Opnemen, tekst erbij mag.','Bewaar lezing',true);
   h+='</div>';
   const pt=notesOf(sid,'point');
-  h+='<div class="stack sec"><span class="label">Aanvullingen</span>'+(pt.length?pt.map(noteHtml).join(''):'<p class="muted small">Nog geen aanvullingen.</p>');
-  if(!mine)h+=noteForm('point',sid,'Kort en puntig: wat valt je op?','Plaats aanvulling');
-  return h+'</div></section>';
+  if(pt.length||mine){
+    h+='<div class="stack sec"><span class="label">'+(mine?'Jouw reactie':'Aanvullingen')+'</span>'+(pt.length?pt.map(noteHtml).join(''):'<p class="muted small">Nog geen reactie.</p>');
+    if(mine)h+=noteForm('point',sid,'Wat doet de lezing met je? Alleen tekst.','Plaats reactie');
+    h+='</div>';
+  }
+  return h+'</section>';
 }
 function nuView(){
   const gate=needDb();if(gate)return gate;
