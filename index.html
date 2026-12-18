@@ -134,6 +134,11 @@ details.fold .fbody{padding-bottom:14px;display:flex;flex-direction:column;gap:9
 details.fold .fbody p{margin:0}
 details.fold .fbody ol,details.fold .fbody ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
 details.fold .fbody ul.hw{padding-left:0}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9999}
+.confetti i{position:absolute;top:-60px;display:block;will-change:transform,opacity;animation:cfall var(--d) cubic-bezier(.3,.1,.5,1) var(--w) forwards}
+.confetti svg{display:block;width:100%;height:100%;overflow:visible}
+@keyframes cfall{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}8%{opacity:1}100%{transform:translate3d(var(--dx),calc(100vh + 120px),0) rotate(var(--r));opacity:.95}}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}}
 .reacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
 .reacts button,.reacts .rc{display:inline-flex;align-items:center;gap:5px;border-radius:99px;border:1.5px solid var(--line);background:var(--paper);padding:5px 12px;font-size:15px;min-height:36px;color:var(--ink);font-family:inherit}
 .reacts button[aria-pressed=false] .e{filter:grayscale(1);opacity:.55}
@@ -1110,11 +1115,40 @@ async function quizStart(){
   const day=dayKey(new Date());
   try{await S.db.doc('quiz/'+quizId(day,S.uid)).set({uid:S.uid,date:day,score:0,answers:[],at:Date.now()})}catch(e){toast(errMsg(e))}
 }
+/* confetti van symbolen uit het deck: maan, ster, hart, zon, beker, staf, zwaard, pentakel, regenboog, oog */
+const CF_SHAPES=[
+ '<path d="M15 3a9 9 0 1 0 6 14A7.5 7.5 0 0 1 15 3z" fill="currentColor"/>',
+ '<polygon points="12,2 14.9,8.8 22,9.3 16.6,14 18.2,21 12,17.3 5.8,21 7.4,14 2,9.3 9.1,8.8" fill="currentColor"/>',
+ '<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.7A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="currentColor"/>',
+ '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></g>',
+ '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14l-1.5 7a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21M8 21h8"/></g>',
+ '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20L17 7"/><path d="M17 7l-1-4 4 1zM14 10l-4-1"/></g>',
+ '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v15M8 7h8M12 17v5"/><path d="M8 17h8"/></g>',
+ '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,3.5 14.6,15.4 5.1,8.3 18.9,8.3 9.4,15.4"/></g>',
+ '<g fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M3 20a9 9 0 0 1 18 0" stroke="#e4574f"/><path d="M6.2 20a5.8 5.8 0 0 1 11.6 0" stroke="#f2c13c"/><path d="M9.4 20a2.6 2.6 0 0 1 5.2 0" stroke="#4b87c9"/></g>',
+ '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="currentColor"/></g>'
+];
+const CF_COLORS=['#e4574f','#f0a23a','#f2c13c','#5aa561','#4b87c9','#8456a0','#d9509b','#6f8e57'];
+function confetti(){
+  try{
+    if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const old=document.getElementById('confetti');if(old)old.remove();
+    const box=document.createElement('div');box.id='confetti';box.className='confetti';box.setAttribute('aria-hidden','true');
+    const W=Math.max(window.innerWidth,320);let h='';
+    for(let i=0;i<54;i++){
+      const sz=20+Math.random()*20,x=Math.random()*100,dx=(Math.random()-.5)*160,r=(Math.random()<.5?-1:1)*(180+Math.random()*540),d=2.6+Math.random()*1.8,w=Math.random()*.7;
+      const sh=CF_SHAPES[i%CF_SHAPES.length],c=CF_COLORS[Math.floor(Math.random()*CF_COLORS.length)];
+      h+='<i style="left:'+x.toFixed(1)+'%;width:'+sz.toFixed(0)+'px;height:'+sz.toFixed(0)+'px;color:'+c+';--dx:'+dx.toFixed(0)+'px;--r:'+r.toFixed(0)+'deg;--d:'+d.toFixed(2)+'s;--w:'+w.toFixed(2)+'s"><svg viewBox="0 0 24 24">'+sh+'</svg></i>';
+    }
+    box.innerHTML=h;document.body.appendChild(box);
+    setTimeout(()=>{box.remove()},5600);
+  }catch(e){}
+}
 async function quizAnswer(pick){
   const day=dayKey(new Date()),qs=dailyQuestions(day),doc=S.quizDocs.find(d=>d.id===quizId(day,S.uid));
   if(!doc)return;const k=(doc.answers||[]).length;if(k>=3||S.quizFeed)return;
   const good=qs[k].ok===pick,answers=(doc.answers||[]).concat([pick]),score=(doc.score||0)+(good?QPTS:0);
-  S.quizFeed={q:k,pick};render();
+  S.quizFeed={q:k,pick};render();if(good)confetti();
   try{await S.db.doc('quiz/'+doc.id).update({answers,score,at:Date.now()})}catch(e){S.quizFeed=null;toast(errMsg(e));render()}
 }
 function scoreboard(){
