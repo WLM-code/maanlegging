@@ -134,6 +134,10 @@ details.fold .fbody{padding-bottom:14px;display:flex;flex-direction:column;gap:9
 details.fold .fbody p{margin:0}
 details.fold .fbody ol,details.fold .fbody ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
 details.fold .fbody ul.hw{padding-left:0}
+.reacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.reacts button,.reacts .rc{display:inline-flex;align-items:center;gap:5px;border-radius:99px;border:1.5px solid var(--line);background:var(--paper);padding:5px 12px;font-size:15px;min-height:36px;color:var(--ink);font-family:inherit}
+.reacts button[aria-pressed=true]{background:var(--sage-soft);border-color:var(--sage-deep);font-weight:700}
+.reacts .n{font-size:13px;font-weight:700}
 .sec{border-top:1.5px solid var(--line);padding-top:14px}
 .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .steps li{display:flex;gap:12px;align-items:flex-start}
@@ -431,7 +435,7 @@ function errMsg(e){const c=e&&e.code;if(c==='invalid_argument')return 'Opslaan l
 
 /* ---------- toestand ---------- */
 const S={db:null,user:null,uid:null,myName:'',canWrite:null,noDb:false,sb:null,sbCfg:!!(window.SB_CONFIG&&window.SB_CONFIG.url&&window.SB_CONFIG.key),authMode:'in',authMsg:'',authBusy:false,
-  ready:{members:false,spreads:false,notes:false},quizDocs:[],quizFeed:null,nuDocs:[],nuFilter:'all',nu:{mode:'digital',rev:false,hidden:null,card:null},nuShow:5,checkins:[],ci:{val:0,fit:-1},ciEdit:null,push:{on:false,busy:false,err:'',prefs:{moon:true,reading:true,quiz:true,checkin:true}},
+  ready:{members:false,spreads:false,notes:false},quizDocs:[],reacts:[],quizFeed:null,nuDocs:[],nuFilter:'all',nu:{mode:'digital',rev:false,hidden:null,card:null},nuShow:5,checkins:[],ci:{val:0,fit:-1},ciEdit:null,push:{on:false,busy:false,err:'',prefs:{moon:true,reading:true,quiz:true,checkin:true}},
   members:[],months:{},spreads:{},notes:[],deckimg:{},
   tab:'maand',month:monthKey(new Date()),filter:'alle',q:'',
   draft:freshDraft(),redo:{},drafts:{},files:{},busy:{},sheet:null,confirm:null,toast:'',reversals:false};
@@ -659,7 +663,7 @@ async function saveSpread(){
 }
 async function saveNote(kind,sid){
   const key=kind+'-'+sid,text=(S.drafts['t-'+key]||'').trim(),file=S.files['f-'+key];
-  if(kind==='reading'&&!file){toast('Kies een audiobestand voor je waarzegging.');return}
+  if(kind==='reading'&&!file){toast('Neem eerst audio op of kies een audiobestand.');return}
   if(kind==='point'&&!text){toast('Schrijf eerst je opmerking.');return}
   if(kind==='own'&&!text&&!file){toast('Voeg tekst of audio toe.');return}
   S.busy[key]='Bezig…';render();
@@ -910,8 +914,8 @@ function spreadCard(sp){
   {
     const rd=notesOf(sid,'reading'),hasR=Object.keys(act_).length>0&&readerId;
     if(rd.length||hasR){
-      h+='<div class="stack sec"><span class="label">Lezing'+(hasR?' door '+esc(nameOf(readerId)):'')+'</span>'+(rd.length?rd.map(noteHtml).join(''):'<p class="muted small">'+(iRead?'Jij gaat deze nog lezen.':esc(nameOf(readerId))+' gaat deze nog lezen.')+'</p>');
-      if(iRead&&!rd.some(n=>n.author===S.uid))h+=noteForm('reading',sid,'Vertel wat je ziet in deze legging. Neem tot 5 minuten op met de knop Opnemen, tekst erbij mag.','Bewaar lezing',true);
+      h+='<div class="stack sec"><span class="label">Lezing'+(hasR?' door '+esc(nameOf(readerId)):'')+'</span>'+(rd.length?rd.map((n,i)=>(rd.length>1?'<span class="muted small">Opname '+(i+1)+' van '+rd.length+'</span>':'')+noteHtml(n)).join(''):'<p class="muted small">'+(iRead?'Jij gaat deze nog lezen.':esc(nameOf(readerId))+' gaat deze nog lezen.')+'</p>');
+      if(iRead)h+=noteForm('reading',sid,rd.some(n=>n.author===S.uid)?'Nog iets toe te voegen? Neem nog een opname op of kies nog een bestand. Je kunt er zoveel toevoegen als nodig is.':'Vertel wat je ziet in deze legging. Neem tot 5 minuten per opname op met de knop Opnemen, tekst erbij mag. Past het niet in één opname, voeg er daarna nog een toe.','Bewaar lezing',true);
       h+='</div>';
     }
   }
@@ -922,12 +926,31 @@ function spreadCard(sp){
   return h;
 }
 
+const REACT_KINDS=[['heart','❤️','Hartje'],['fire','🔥','Vlam'],['namaste','🙏','Namaste']];
+function reactsHtml(n){
+  const rs=S.reacts.filter(r=>r.note===n.id),mineR=rs.find(r=>r.uid===S.uid),own=n.author===S.uid;
+  const btns=REACT_KINDS.map(k=>{
+    const list=rs.filter(r=>r.kind===k[0]),c=list.length;
+    if(own&&!c)return '';
+    const who=list.map(r=>nameOf(r.uid)).join(', ');
+    return own?'<span class="rc" title="'+esc(who)+'">'+k[1]+' <span class="n">'+c+'</span></span>'
+      :'<button type="button" data-act="react" data-id="'+esc(n.id)+'" data-k="'+k[0]+'" aria-pressed="'+(!!mineR&&mineR.kind===k[0])+'" aria-label="'+k[2]+(c?' ('+esc(who)+')':'')+'" title="'+esc(who)+'">'+k[1]+(c?' <span class="n">'+c+'</span>':'')+'</button>';
+  }).join('');
+  return btns?'<div class="reacts">'+btns+'</div>':'';
+}
+async function toggleReact(noteId,kind){
+  const id=noteId+'__'+S.uid,cur=S.reacts.find(r=>r.id===id);
+  try{
+    if(cur&&cur.kind===kind)await S.db.doc('reacts/'+id).delete();
+    else await S.db.doc('reacts/'+id).set({note:noteId,uid:S.uid,kind,at:Date.now()});
+  }catch(e){toast(errMsg(e))}
+}
 function noteHtml(n){
   const mine=n.author===S.uid;
   return '<article class="note"><div class="row between"><span><b>'+esc(nameOf(n.author))+'</b> <span class="muted small">'+esc(fmtTime(n.at))+'</span></span>'
    +(mine?'<button type="button" class="btn sm ghost danger" data-act="del-note" data-id="'+esc(n.id)+'">'+(S.confirm===n.id?'Zeker? Tik nogmaals':'Verwijder')+'</button>':'')+'</div>'
    +(n.text?'<p>'+esc(n.text)+'</p>':'')
-   +(n.audio?'<div><button type="button" class="btn sm" data-act="play" data-id="'+esc(n.id)+'">▶ Luister · '+(n.audio.size/1048576).toFixed(1)+' MB</button></div>':'')+'</article>';
+   +(n.audio?'<div><button type="button" class="btn sm" data-act="play" data-id="'+esc(n.id)+'">▶ Luister · '+(n.audio.size/1048576).toFixed(1)+' MB</button></div>':'')+(n.kind==='reading'?reactsHtml(n):'')+'</article>';
 }
 
 function audioRow(key,f,busy){
@@ -1542,6 +1565,7 @@ function act(a,t){
       const c=pool[rndInt(pool.length)];setClar(d.spread,Number(d.idx),c,!!(sp.reversals&&rndBool()));return}
     case 'note-save':saveNote(d.kind,d.spread);return;
     case 'play':playNote(d.id);return;
+    case 'react':toggleReact(d.id,d.k);return;
     case 'del-note':
       if(S.confirm===d.id){S.confirm=null;deleteNote(d.id)}else{S.confirm=d.id;clearTimeout(act.t);act.t=setTimeout(()=>{S.confirm=null;render()},4000)}
       break;
@@ -1651,6 +1675,7 @@ async function boot(){
   db.collection('spreads').onSnapshot(sn=>{S.spreads={};sn.docs.forEach(d=>S.spreads[d.id]=d.data());S.ready.spreads=true;render()},fail);
   db.collection('nukaarten').onSnapshot(sn=>{S.nuDocs=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   db.collection('quiz').onSnapshot(sn=>{S.quizDocs=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
+  db.collection('reacts').onSnapshot(sn=>{S.reacts=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},()=>{});
   db.collection('checkins').onSnapshot(sn=>{S.checkins=sn.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   pushInit();
   db.collection('notes').onSnapshot(sn=>{S.notes=sn.docs.map(d=>Object.assign({id:d.id},d.data()));S.ready.notes=true;render()},fail);
